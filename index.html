@@ -1,0 +1,619 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Paper Checker</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: #f0f2f5;
+            color: #333;
+            min-height: 100vh;
+        }
+
+        .header {
+            background: #1a73e8;
+            color: white;
+            padding: 20px 40px;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+        }
+
+        .header h1 {
+            font-size: 24px;
+            font-weight: 600;
+        }
+
+        .header p {
+            font-size: 14px;
+            opacity: 0.85;
+            margin-top: 4px;
+        }
+
+        .container {
+            max-width: 1100px;
+            margin: 40px auto;
+            padding: 0 20px;
+        }
+
+        /* Upload Area */
+        .upload-section {
+            background: white;
+            border-radius: 12px;
+            padding: 50px 40px;
+            text-align: center;
+            box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08);
+        }
+
+        .drop-zone {
+            border: 2px dashed #c4c9d4;
+            border-radius: 10px;
+            padding: 60px 40px;
+            cursor: pointer;
+            transition: border-color 0.2s, background 0.2s;
+        }
+
+        .drop-zone:hover,
+        .drop-zone.drag-over {
+            border-color: #1a73e8;
+            background: #e8f0fe;
+        }
+
+        .drop-zone-icon {
+            font-size: 48px;
+            margin-bottom: 16px;
+        }
+
+        .drop-zone h2 {
+            font-size: 20px;
+            color: #333;
+            margin-bottom: 8px;
+        }
+
+        .drop-zone p {
+            color: #777;
+            font-size: 14px;
+        }
+
+        .drop-zone .browse-btn {
+            display: inline-block;
+            margin-top: 16px;
+            background: #1a73e8;
+            color: white;
+            padding: 10px 28px;
+            border-radius: 6px;
+            font-size: 14px;
+            font-weight: 500;
+        }
+
+        #file-input {
+            display: none;
+        }
+
+        .file-info {
+            margin-top: 16px;
+            font-size: 14px;
+            color: #555;
+        }
+
+        /* Loading Spinner */
+        .loading {
+            display: none;
+            margin: 30px auto;
+            text-align: center;
+        }
+
+        .loading.visible {
+            display: block;
+        }
+
+        .spinner {
+            width: 40px;
+            height: 40px;
+            border: 4px solid #e0e0e0;
+            border-top: 4px solid #1a73e8;
+            border-radius: 50%;
+            animation: spin 0.8s linear infinite;
+            margin: 0 auto 12px;
+        }
+
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+
+        /* Error */
+        .error-message {
+            display: none;
+            background: #fdecea;
+            border: 1px solid #f5c6cb;
+            color: #b71c1c;
+            padding: 14px 20px;
+            border-radius: 8px;
+            margin-top: 20px;
+            font-size: 14px;
+            text-align: left;
+        }
+
+        .error-message.visible {
+            display: block;
+        }
+
+        /* Results Table */
+        .results-section {
+            display: none;
+            margin-top: 30px;
+            background: white;
+            border-radius: 12px;
+            box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08);
+            overflow: hidden;
+        }
+
+        .results-section.visible {
+            display: block;
+        }
+
+        .results-header {
+            padding: 20px 24px;
+            border-bottom: 1px solid #e8eaed;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .results-header h2 {
+            font-size: 18px;
+            color: #333;
+        }
+
+        .results-summary {
+            font-size: 13px;
+            color: #666;
+        }
+
+        .table-wrapper {
+            overflow-x: auto;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+
+        thead {
+            background: #f8f9fa;
+        }
+
+        th {
+            padding: 12px 20px;
+            text-align: left;
+            font-size: 12px;
+            font-weight: 600;
+            color: #5f6368;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            border-bottom: 2px solid #e8eaed;
+            cursor: pointer;
+            user-select: none;
+            white-space: nowrap;
+        }
+
+        th:hover {
+            background: #eef0f3;
+        }
+
+        th .sort-arrow {
+            margin-left: 4px;
+            font-size: 10px;
+            color: #999;
+        }
+
+        th .sort-arrow.active {
+            color: #1a73e8;
+        }
+
+        td {
+            padding: 12px 20px;
+            font-size: 14px;
+            border-bottom: 1px solid #f0f0f0;
+        }
+
+        tr:hover td {
+            background: #f8f9fa;
+        }
+
+        .originality-cell {
+            font-weight: 600;
+        }
+
+        .originality-high {
+            color: #1e8e3e;
+        }
+
+        .originality-medium {
+            color: #e8710a;
+        }
+
+        .originality-low {
+            color: #d93025;
+        }
+
+        .format-badge {
+            display: inline-block;
+            padding: 3px 10px;
+            border-radius: 12px;
+            font-size: 12px;
+            font-weight: 500;
+            text-transform: uppercase;
+        }
+
+        .format-pdf { background: #fce8e6; color: #c5221f; }
+        .format-docx, .format-doc { background: #e8f0fe; color: #1967d2; }
+        .format-txt { background: #e6f4ea; color: #137333; }
+        .format-other { background: #f1f3f4; color: #5f6368; }
+
+        .row-number {
+            color: #999;
+            font-size: 13px;
+        }
+
+        /* Search / Filter bar */
+        .filter-bar {
+            padding: 12px 24px;
+            border-bottom: 1px solid #e8eaed;
+            display: flex;
+            gap: 12px;
+            align-items: center;
+        }
+
+        .filter-bar input {
+            flex: 1;
+            padding: 8px 14px;
+            border: 1px solid #ddd;
+            border-radius: 6px;
+            font-size: 14px;
+            outline: none;
+        }
+
+        .filter-bar input:focus {
+            border-color: #1a73e8;
+            box-shadow: 0 0 0 2px rgba(26, 115, 232, 0.15);
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>Paper Checker</h1>
+        <p>Upload a zip file containing student papers and a CSV/Excel metadata file</p>
+    </div>
+
+    <div class="container">
+        <div class="upload-section">
+            <div class="drop-zone" id="drop-zone">
+                <div class="drop-zone-icon">&#128193;</div>
+                <h2>Upload Zip File</h2>
+                <p>Drag and drop your zip file here, or click to browse</p>
+                <span class="browse-btn">Browse Files</span>
+                <input type="file" id="file-input" accept=".zip">
+            </div>
+            <div class="file-info" id="file-info"></div>
+            <div class="loading" id="loading">
+                <div class="spinner"></div>
+                <p>Processing zip file...</p>
+            </div>
+            <div class="error-message" id="error-message"></div>
+        </div>
+
+        <div class="results-section" id="results-section">
+            <div class="results-header">
+                <h2>Submission Results</h2>
+                <span class="results-summary" id="results-summary"></span>
+            </div>
+            <div class="filter-bar">
+                <input type="text" id="search-input" placeholder="Search by name or ID...">
+            </div>
+            <div class="table-wrapper">
+                <table>
+                    <thead>
+                        <tr>
+                            <th data-col="index"># <span class="sort-arrow">&#9650;</span></th>
+                            <th data-col="name">Student Name <span class="sort-arrow">&#9650;</span></th>
+                            <th data-col="id">Student ID <span class="sort-arrow">&#9650;</span></th>
+                            <th data-col="originality">Originality % <span class="sort-arrow">&#9650;</span></th>
+                            <th data-col="format">Paper Format <span class="sort-arrow">&#9650;</span></th>
+                        </tr>
+                    </thead>
+                    <tbody id="results-body">
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const dropZone = document.getElementById('drop-zone');
+        const fileInput = document.getElementById('file-input');
+        const fileInfo = document.getElementById('file-info');
+        const loading = document.getElementById('loading');
+        const errorMessage = document.getElementById('error-message');
+        const resultsSection = document.getElementById('results-section');
+        const resultsBody = document.getElementById('results-body');
+        const resultsSummary = document.getElementById('results-summary');
+        const searchInput = document.getElementById('search-input');
+
+        let allRows = [];
+        let sortCol = 'index';
+        let sortAsc = true;
+
+        // --- Drag and drop ---
+        dropZone.addEventListener('click', () => fileInput.click());
+
+        dropZone.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            dropZone.classList.add('drag-over');
+        });
+
+        dropZone.addEventListener('dragleave', () => {
+            dropZone.classList.remove('drag-over');
+        });
+
+        dropZone.addEventListener('drop', (e) => {
+            e.preventDefault();
+            dropZone.classList.remove('drag-over');
+            const file = e.dataTransfer.files[0];
+            if (file) handleFile(file);
+        });
+
+        fileInput.addEventListener('change', () => {
+            const file = fileInput.files[0];
+            if (file) handleFile(file);
+        });
+
+        // --- Main processing ---
+        async function handleFile(file) {
+            if (!file.name.toLowerCase().endsWith('.zip')) {
+                showError('Please upload a .zip file.');
+                return;
+            }
+
+            fileInfo.textContent = `Selected: ${file.name} (${formatSize(file.size)})`;
+            showLoading(true);
+            hideError();
+            resultsSection.classList.remove('visible');
+
+            try {
+                const zip = await JSZip.loadAsync(file);
+                const { metadata, paperFiles } = await extractContents(zip);
+
+                if (!metadata) {
+                    throw new Error(
+                        'No CSV or Excel metadata file found in the zip. ' +
+                        'Please include a .csv, .xlsx, or .xls file with columns: Student Name, Student ID, Originality %.'
+                    );
+                }
+
+                const rows = buildRows(metadata, paperFiles);
+
+                if (rows.length === 0) {
+                    throw new Error('The metadata file appears to be empty or has no valid rows.');
+                }
+
+                allRows = rows;
+                renderTable(rows);
+                resultsSection.classList.add('visible');
+                resultsSummary.textContent = `${rows.length} student${rows.length !== 1 ? 's' : ''} found`;
+            } catch (err) {
+                showError(err.message);
+            } finally {
+                showLoading(false);
+            }
+        }
+
+        // --- Extract zip contents ---
+        async function extractContents(zip) {
+            let metadata = null;
+            const paperFiles = {};
+
+            for (const [path, entry] of Object.entries(zip.files)) {
+                if (entry.dir) continue;
+
+                const fileName = path.split('/').pop().toLowerCase();
+
+                // Skip hidden / system files
+                if (fileName.startsWith('.') || fileName.startsWith('__')) continue;
+
+                const ext = fileName.split('.').pop();
+
+                if (!metadata && (ext === 'csv' || ext === 'xlsx' || ext === 'xls')) {
+                    const data = await entry.async(ext === 'csv' ? 'string' : 'arraybuffer');
+                    metadata = parseMetadata(data, ext);
+                } else {
+                    // It's a paper file — key by the raw filename (case-insensitive)
+                    paperFiles[path.split('/').pop().toLowerCase()] = {
+                        originalName: path.split('/').pop(),
+                        format: ext.toUpperCase()
+                    };
+                }
+            }
+
+            return { metadata, paperFiles };
+        }
+
+        // --- Parse CSV / Excel ---
+        function parseMetadata(data, ext) {
+            let rows;
+
+            if (ext === 'csv') {
+                const result = Papa.parse(data, { header: true, skipEmptyLines: true });
+                rows = result.data;
+            } else {
+                const workbook = XLSX.read(data, { type: 'arraybuffer' });
+                const sheetName = workbook.SheetNames[0];
+                rows = XLSX.utils.sheet_to_json(workbook.Sheets[sheetName]);
+            }
+
+            return normalizeColumns(rows);
+        }
+
+        // --- Flexible column name matching ---
+        function normalizeColumns(rows) {
+            if (!rows || rows.length === 0) return [];
+
+            const sampleKeys = Object.keys(rows[0]);
+
+            const findCol = (patterns) =>
+                sampleKeys.find(k => patterns.some(p => k.toLowerCase().replace(/[_\-\s]/g, '').includes(p)));
+
+            const nameCol = findCol(['studentname', 'name', 'fullname', 'student']);
+            const idCol = findCol(['studentid', 'id', 'number', 'matric', 'rollno']);
+            const origCol = findCol(['originality', 'original', 'percentage', 'score', 'similarity']);
+            const fileCol = findCol(['file', 'filename', 'paper', 'document', 'submission']);
+
+            return rows.map(row => ({
+                name: nameCol ? String(row[nameCol] || '').trim() : '',
+                id: idCol ? String(row[idCol] || '').trim() : '',
+                originality: origCol ? parseFloat(String(row[origCol]).replace('%', '')) || 0 : 0,
+                fileName: fileCol ? String(row[fileCol] || '').trim() : ''
+            }));
+        }
+
+        // --- Match metadata rows with paper files ---
+        function buildRows(metadata, paperFiles) {
+            return metadata.map((row, i) => {
+                let format = 'N/A';
+
+                // Try to match by filename column
+                if (row.fileName) {
+                    const key = row.fileName.toLowerCase();
+                    if (paperFiles[key]) {
+                        format = paperFiles[key].format;
+                    }
+                }
+
+                // Fallback: try matching by student name or ID in the filename
+                if (format === 'N/A') {
+                    for (const [key, file] of Object.entries(paperFiles)) {
+                        const nameParts = row.name.toLowerCase().split(/\s+/);
+                        const idLower = row.id.toLowerCase();
+                        if (
+                            (row.id && key.includes(idLower)) ||
+                            (row.name && nameParts.every(part => key.includes(part)))
+                        ) {
+                            format = file.format;
+                            break;
+                        }
+                    }
+                }
+
+                return {
+                    index: i + 1,
+                    name: row.name,
+                    id: row.id,
+                    originality: row.originality,
+                    format: format
+                };
+            });
+        }
+
+        // --- Render table ---
+        function renderTable(rows) {
+            resultsBody.innerHTML = rows.map(r => `
+                <tr>
+                    <td class="row-number">${r.index}</td>
+                    <td>${escapeHtml(r.name)}</td>
+                    <td>${escapeHtml(r.id)}</td>
+                    <td class="originality-cell ${originalityClass(r.originality)}">${r.originality}%</td>
+                    <td><span class="format-badge ${formatClass(r.format)}">${r.format}</span></td>
+                </tr>
+            `).join('');
+        }
+
+        // --- Search / filter ---
+        searchInput.addEventListener('input', () => {
+            const query = searchInput.value.toLowerCase();
+            const filtered = allRows.filter(r =>
+                r.name.toLowerCase().includes(query) ||
+                r.id.toLowerCase().includes(query)
+            );
+            renderTable(filtered);
+        });
+
+        // --- Sorting ---
+        document.querySelectorAll('th[data-col]').forEach(th => {
+            th.addEventListener('click', () => {
+                const col = th.dataset.col;
+                if (sortCol === col) {
+                    sortAsc = !sortAsc;
+                } else {
+                    sortCol = col;
+                    sortAsc = true;
+                }
+
+                allRows.sort((a, b) => {
+                    let va = a[col], vb = b[col];
+                    if (typeof va === 'string') va = va.toLowerCase();
+                    if (typeof vb === 'string') vb = vb.toLowerCase();
+                    if (va < vb) return sortAsc ? -1 : 1;
+                    if (va > vb) return sortAsc ? 1 : -1;
+                    return 0;
+                });
+
+                // Update arrow indicators
+                document.querySelectorAll('th .sort-arrow').forEach(a => a.classList.remove('active'));
+                th.querySelector('.sort-arrow').classList.add('active');
+                th.querySelector('.sort-arrow').innerHTML = sortAsc ? '&#9650;' : '&#9660;';
+
+                renderTable(allRows);
+            });
+        });
+
+        // --- Utilities ---
+        function originalityClass(pct) {
+            if (pct >= 70) return 'originality-high';
+            if (pct >= 40) return 'originality-medium';
+            return 'originality-low';
+        }
+
+        function formatClass(fmt) {
+            const f = fmt.toLowerCase();
+            if (f === 'pdf') return 'format-pdf';
+            if (f === 'docx' || f === 'doc') return 'format-docx';
+            if (f === 'txt') return 'format-txt';
+            return 'format-other';
+        }
+
+        function formatSize(bytes) {
+            if (bytes < 1024) return bytes + ' B';
+            if (bytes < 1048576) return (bytes / 1024).toFixed(1) + ' KB';
+            return (bytes / 1048576).toFixed(1) + ' MB';
+        }
+
+        function escapeHtml(str) {
+            const div = document.createElement('div');
+            div.textContent = str;
+            return div.innerHTML;
+        }
+
+        function showLoading(show) {
+            loading.classList.toggle('visible', show);
+        }
+
+        function showError(msg) {
+            errorMessage.textContent = msg;
+            errorMessage.classList.add('visible');
+        }
+
+        function hideError() {
+            errorMessage.classList.remove('visible');
+        }
+    </script>
+</body>
+</html>
